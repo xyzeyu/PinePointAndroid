@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Image, Modal, ScrollView } from 'react-native';
 import { Star, MapPin, ExternalLink, Globe, X, ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react-native';
 import { Place } from '@/types';
-import { openExternalUrl, openGoogleMapsUrl } from '@/lib/maps';
+import { openExternalUrl, buildMapsNameSearchUrl } from '@/lib/maps';
 import { useTheme } from '@/contexts/ThemeContext';
 import { getPlaceImageSource, getPlaceImageSourceSync, initializeFirebaseImages } from '@/lib/images';
 
@@ -18,18 +18,18 @@ export default function PlaceCard({ place }: PlaceCardProps) {
   const [imageLoaded, setImageLoaded] = useState<boolean>(false);
   const [imageKey, setImageKey] = useState<number>(0); // For forcing image refresh
   const [imageSource, setImageSource] = useState<{ uri: string } | null>(null);
-  
+
   const isCafe = place.type === 'Cafe';
   const isAccommodation = place.type === 'Accommodation';
   const isRestaurant = place.type === 'Restaurant';
   const hasRealImages = place.images && place.images.length > 0;
   const hasPhoto = hasRealImages || isCafe || isAccommodation || isRestaurant;
+
   const loadImageSource = useCallback(async () => {
     try {
       let source;
       if (hasRealImages && !imageError) {
-        // For now, we'll use the place ID as the image identifier
-        // This allows for easy mapping to local assets
+        // Use the current image id when multiple are available
         const imageId = place.images![currentImageIndex];
         source = await getPlaceImageSource(imageId);
       } else {
@@ -38,7 +38,7 @@ export default function PlaceCard({ place }: PlaceCardProps) {
       setImageSource(source);
     } catch (error) {
       console.warn('Failed to load image source:', error);
-      // Use sync fallback
+      // Sync fallback
       const fallbackSource = getPlaceImageSourceSync(place.id);
       setImageSource(fallbackSource);
     }
@@ -48,14 +48,54 @@ export default function PlaceCard({ place }: PlaceCardProps) {
   useEffect(() => {
     loadImageSource();
   }, [loadImageSource]);
+
   const hasMultipleImages = hasRealImages && place.images!.length > 1;
-  const handleOpenMaps = () => {
-    openGoogleMapsUrl(place.id);
-  };
+
+  // inside components/PlaceCard.tsx
+const handleOpenMaps = React.useCallback(() => {
+  const p: any = place;
+
+  // If this place should *force* a name-based search (e.g., "Chaya in Baguio"),
+  // do that first.
+  if (p.force_search === true) {
+    const searchUrl = buildMapsNameSearchUrl(
+      p.search_name ?? p.name,  // optional override; else the actual place name
+      "Baguio",
+      p.address
+    );
+    if (__DEV__) console.log('[OpenMaps]', place.name, '→ name search', searchUrl);
+    return openExternalUrl(searchUrl);
+  }
+
+  // Otherwise: long place URL is still our preferred route
+  const url =
+    (typeof p.google_place_url === 'string' && p.google_place_url.trim()) ? p.google_place_url.trim() :
+    (typeof p.google_short_url === 'string' && p.google_short_url.trim()) ? p.google_short_url.trim() :
+    (typeof p.maps_short_url === 'string' && p.maps_short_url.trim()) ? p.maps_short_url.trim() :
+    (typeof p.google_maps_url === 'string' && p.google_maps_url.trim()) ? p.google_maps_url.trim() :
+    "";
+
+  if (url) {
+    if (__DEV__) console.log('[OpenMaps]', place.name, '→ place URL', url);
+    return openExternalUrl(url);
+  }
+
+  // Last-resort fallbacks
+  if (typeof p.lat === 'number' && typeof p.lng === 'number') {
+    return openExternalUrl(`https://www.google.com/maps/search/?api=1&query=${p.lat},${p.lng}`);
+  }
+
+  const fallback = buildMapsNameSearchUrl(p.name, "Baguio", p.address);
+  return openExternalUrl(fallback);
+}, [place]);
 
   const handleOpenGoogleReviews = () => {
+    if ((place as any).google_reviews_url) {
+      return openExternalUrl((place as any).google_reviews_url);
+    }
+    // Backward compatibility: some datasets store the place URL here
     if (place.google_place_url) {
-      openExternalUrl(place.google_place_url);
+      return openExternalUrl(place.google_place_url);
     }
   };
 
@@ -110,12 +150,10 @@ export default function PlaceCard({ place }: PlaceCardProps) {
     initializeFirebaseImages();
   }, []);
 
-
-
   return (
     <>
-      <TouchableOpacity 
-        style={[styles.card, hasPhoto && styles.photoCard, { backgroundColor: colors.cardBackground, borderColor: colors.border }]} 
+      <TouchableOpacity
+        style={[styles.card, hasPhoto && styles.photoCard, { backgroundColor: colors.cardBackground, borderColor: colors.border }]}
         onPress={handleCardPress}
         activeOpacity={hasPhoto ? 0.7 : 1}
         disabled={!hasPhoto || !place.directions}
@@ -123,9 +161,9 @@ export default function PlaceCard({ place }: PlaceCardProps) {
         {hasPhoto && (
           <View style={styles.photoContainer}>
             {imageSource && (
-              <Image 
+              <Image
                 key={imageKey}
-                source={imageSource} 
+                source={imageSource}
                 style={styles.placePhoto}
                 resizeMode="cover"
                 onError={handleImageError}
@@ -140,7 +178,7 @@ export default function PlaceCard({ place }: PlaceCardProps) {
             {imageError && (
               <View style={styles.imageErrorOverlay}>
                 <Text style={styles.errorText}>Image unavailable</Text>
-                <TouchableOpacity 
+                <TouchableOpacity
                   style={styles.refreshButton}
                   onPress={refreshImage}
                 >
@@ -151,13 +189,13 @@ export default function PlaceCard({ place }: PlaceCardProps) {
             )}
             {hasMultipleImages && (
               <>
-                <TouchableOpacity 
+                <TouchableOpacity
                   style={[styles.imageNavButton, styles.prevButton]}
                   onPress={prevImage}
                 >
                   <ChevronLeft size={20} color="#fff" />
                 </TouchableOpacity>
-                <TouchableOpacity 
+                <TouchableOpacity
                   style={[styles.imageNavButton, styles.nextButton]}
                   onPress={nextImage}
                 >
@@ -172,7 +210,7 @@ export default function PlaceCard({ place }: PlaceCardProps) {
             )}
           </View>
         )}
-        
+
         <View style={styles.content}>
           <View style={styles.header}>
             <Text style={[styles.name, { color: colors.text }]}>{place.name}</Text>
@@ -200,8 +238,8 @@ export default function PlaceCard({ place }: PlaceCardProps) {
           )}
 
           <View style={styles.buttonContainer}>
-            <TouchableOpacity 
-              style={[styles.button, styles.primaryButton, { backgroundColor: colors.primary, borderColor: colors.primary }]} 
+            <TouchableOpacity
+              style={[styles.button, styles.primaryButton, { backgroundColor: colors.primary, borderColor: colors.primary }]}
               onPress={handleOpenMaps}
               testID={`open-maps-${place.id}`}
             >
@@ -210,8 +248,8 @@ export default function PlaceCard({ place }: PlaceCardProps) {
             </TouchableOpacity>
 
             {place.google_place_url && (
-              <TouchableOpacity 
-                style={[styles.button, { backgroundColor: colors.surface, borderColor: colors.border }]} 
+              <TouchableOpacity
+                style={[styles.button, { backgroundColor: colors.surface, borderColor: colors.border }]}
                 onPress={handleOpenGoogleReviews}
                 testID={`google-reviews-${place.id}`}
               >
@@ -221,8 +259,8 @@ export default function PlaceCard({ place }: PlaceCardProps) {
             )}
 
             {place.website && (
-              <TouchableOpacity 
-                style={[styles.button, { backgroundColor: colors.surface, borderColor: colors.border }]} 
+              <TouchableOpacity
+                style={[styles.button, { backgroundColor: colors.surface, borderColor: colors.border }]}
                 onPress={handleOpenWebsite}
                 testID={`website-${place.id}`}
               >
@@ -244,20 +282,20 @@ export default function PlaceCard({ place }: PlaceCardProps) {
           <View style={[styles.modalContainer, { backgroundColor: colors.modalBackground }]}>
             <View style={[styles.modalHeader, { borderBottomColor: colors.border }]}>
               <Text style={[styles.modalTitle, { color: colors.text }]}>{place.name}</Text>
-              <TouchableOpacity 
+              <TouchableOpacity
                 onPress={() => setShowModal(false)}
                 style={[styles.closeButton, { backgroundColor: colors.buttonBackground }]}
               >
                 <X size={24} color={colors.primary} />
               </TouchableOpacity>
             </View>
-            
+
             <ScrollView style={styles.modalContent}>
               <View style={styles.modalPhotoContainer}>
                 {imageSource && (
-                  <Image 
+                  <Image
                     key={imageKey}
-                    source={imageSource} 
+                    source={imageSource}
                     style={styles.modalPhoto}
                     resizeMode="cover"
                     onError={handleImageError}
@@ -272,7 +310,7 @@ export default function PlaceCard({ place }: PlaceCardProps) {
                 {imageError && (
                   <View style={[styles.imageErrorOverlay, styles.modalErrorOverlay]}>
                     <Text style={styles.errorText}>Image unavailable</Text>
-                    <TouchableOpacity 
+                    <TouchableOpacity
                       style={styles.refreshButton}
                       onPress={refreshImage}
                     >
@@ -283,13 +321,13 @@ export default function PlaceCard({ place }: PlaceCardProps) {
                 )}
                 {hasMultipleImages && (
                   <>
-                    <TouchableOpacity 
+                    <TouchableOpacity
                       style={[styles.imageNavButton, styles.prevButton, styles.modalNavButton]}
                       onPress={prevImage}
                     >
                       <ChevronLeft size={24} color="#fff" />
                     </TouchableOpacity>
-                    <TouchableOpacity 
+                    <TouchableOpacity
                       style={[styles.imageNavButton, styles.nextButton, styles.modalNavButton]}
                       onPress={nextImage}
                     >
@@ -303,31 +341,31 @@ export default function PlaceCard({ place }: PlaceCardProps) {
                   </>
                 )}
               </View>
-              
+
               <View style={styles.modalInfo}>
                 <Text style={[styles.modalDescription, { color: colors.text }]}>
                   {place.google_reviews_snippet}
                 </Text>
-                
+
                 {place.directions && (
                   <View style={styles.directionsSection}>
                     <Text style={[styles.directionsTitle, { color: colors.text }]}>How to get there:</Text>
                     <Text style={[styles.directionsText, { color: colors.textSecondary }]}>{place.directions}</Text>
                   </View>
                 )}
-                
+
                 <View style={styles.modalButtons}>
-                  <TouchableOpacity 
-                    style={[styles.button, styles.primaryButton, { backgroundColor: colors.primary, borderColor: colors.primary }]} 
+                  <TouchableOpacity
+                    style={[styles.button, styles.primaryButton, { backgroundColor: colors.primary, borderColor: colors.primary }]}
                     onPress={handleOpenMaps}
                   >
                     <MapPin size={16} color="#fff" />
                     <Text style={styles.primaryButtonText}>Open Maps</Text>
                   </TouchableOpacity>
-                  
+
                   {place.google_place_url && (
-                    <TouchableOpacity 
-                      style={[styles.button, { backgroundColor: colors.surface, borderColor: colors.border }]} 
+                    <TouchableOpacity
+                      style={[styles.button, { backgroundColor: colors.surface, borderColor: colors.border }]}
                       onPress={handleOpenGoogleReviews}
                     >
                       <ExternalLink size={16} color={colors.primary} />

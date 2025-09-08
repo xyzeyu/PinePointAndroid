@@ -13,5 +13,13 @@ export type Place = {
   website?: string;
   directions?: string;
   images?: string[];
+  google_short_url?: string;
+  maps_short_url?: string;
+  google_maps_url?: string;
+  google_place_id?: string;
+  
+   // NEW (for places where you want a name-based search instead of URLs)
+  force_search?: boolean;   // if true, always use name search
+  search_name?: string;     // optional custom query text
 };
 

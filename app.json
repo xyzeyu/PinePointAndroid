@@ -1,11 +1,11 @@
 {
   "expo": {
     "name": "PinePoint",
-    "slug": "pinepoint-baguio-city-discoveries",
+    "slug": "pinepoint",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "myapp",
+    "scheme": "pinepoint",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
     "splash": {
@@ -22,7 +22,7 @@
         "foregroundImage": "./assets/images/adaptive-icon.png",
         "backgroundColor": "#ffffff"
       },
-      "package": "app.rork.pinepoint-baguio-city-discoveries"
+      "package": "com.xyzeyu.pinepoint"
     },
     "web": {
       "favicon": "./assets/images/favicon.png"
@@ -33,10 +33,19 @@
         {
           "origin": "https://rork.com/"
         }
-      ]
+      ],
+      "expo-web-browser"
     ],
     "experiments": {
       "typedRoutes": true
+    },
+    "extra": {
+      "router": {
+        "origin": "https://rork.com/"
+      },
+      "eas": {
+        "projectId": "19582995-97e6-43bf-b57f-dc6b6cb3f7e5"
+      }
     }
   }
 }
