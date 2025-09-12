@@ -1,0 +1,9 @@
+[build]
+  command = "npm run build:web"   # or build:pwa if you use Workbox (offline)
+  publish = "dist"
+
+# SPA fallback so expo-router deep links work on refresh
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
